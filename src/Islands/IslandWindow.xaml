@@ -1,6 +1,7 @@
 <Window x:Class="IslasEscritorio.Islands.IslandWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -224,6 +225,24 @@
                                  BorderThickness="0"
                                  FontSize="10"
                                  FontFamily="Consolas"/>
+                    </Border>
+                </Grid>
+
+                <!-- Host de Cámaras DVR RTSP -->
+                <Grid x:Name="CamerasHost" Grid.Row="1" Visibility="Collapsed" Margin="2">
+                    <Border Background="#0A0A0F" CornerRadius="8" ClipToBounds="True" BorderBrush="#2A2A3C" BorderThickness="1">
+                        <Grid x:Name="CameraVideoContainer" SizeChanged="OnCameraContainerSizeChanged">
+                            <vlc:VideoView x:Name="CameraVideoView" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Black"/>
+
+                            <Grid x:Name="CameraOverlayGrid" Background="#DF0F0F1A" Visibility="Visible">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16">
+                                    <Border x:Name="CameraStatusBadge" Background="#2589B4FA" CornerRadius="12" Padding="10,4" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                        <TextBlock x:Name="CameraStatusText" Text="🟡 Conectando..." FontSize="12" FontWeight="Bold" Foreground="#89B4FA"/>
+                                    </Border>
+                                    <TextBlock x:Name="CameraOverlayText" Text="Conectando al flujo de video..." FontSize="12" Opacity="0.85" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="360"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
                     </Border>
                 </Grid>
             </Grid>

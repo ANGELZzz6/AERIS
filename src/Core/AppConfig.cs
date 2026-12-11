@@ -20,6 +20,9 @@ public sealed class AppConfig
     [JsonPropertyName("barraTareas")]
     public TaskbarConfig Taskbar { get; set; } = new();
 
+    [JsonPropertyName("dvr")]
+    public DvrConfig Dvr { get; set; } = new();
+
     [JsonPropertyName("islas")]
     public List<IslandConfig> Islands { get; set; } = [];
 
@@ -203,11 +206,45 @@ public sealed class AppConfig
         Estilo = new IslandStyleConfig { ColorAcento = "#A6E3A1" }
     };
 
+    public static IslandConfig CreateDefaultCameraIsland(int channel, string name) => new()
+    {
+        Id = $"camara-{channel}",
+        Tipo = "camaras",
+        Nombre = name,
+        Habilitada = true,
+        Borde = "inferior",
+        Monitor = "principal",
+        Tamano = new IslandSizeConfig { AnchoPx = 480, AltoPx = 320, MinAnchoPx = 280, MinAltoPx = 200 },
+        Presentacion = new SpecialIslandPresentation
+        {
+            Modo = "borde",
+            CanalDvr = channel
+        },
+        Contenido = new IslandContentConfig
+        {
+            Fuentes = [],
+            Filtros = new IslandFilterConfig { Incluir = [], Excluir = [], Tipos = [] },
+            Disposicion = "lista"
+        },
+        Estilo = new IslandStyleConfig { ColorAcento = "#F38BA8" }
+    };
+
     public AppConfig Clone()
     {
         string json = JsonSerializer.Serialize(this, ConfigSerializerOptions.Default);
         return JsonSerializer.Deserialize<AppConfig>(json, ConfigSerializerOptions.Default)!;
     }
+}
+
+public sealed class DvrConfig
+{
+    [JsonPropertyName("hostLocal")] public string HostLocal { get; set; } = "";
+    [JsonPropertyName("puertoRtsp")] public int PuertoRtsp { get; set; } = 554;
+    [JsonPropertyName("usuario")] public string Usuario { get; set; } = "";
+    [JsonPropertyName("claveProtegida")] public string ClaveProtegida { get; set; } = "";
+    [JsonPropertyName("canales") ] public List<int> Canales { get; set; } = [1,2,3,4,5,6,7,8];
+    [JsonPropertyName("subflujo")] public bool Subflujo { get; set; } = true;
+    [JsonPropertyName("autoAbrirIsla")] public bool AutoAbrirIsla { get; set; }
 }
 
 public sealed class TaskbarConfig
@@ -418,6 +455,12 @@ public sealed class SpecialIslandPresentation
     // Notas
     [JsonPropertyName("textoNota")]
     public string TextoNota { get; set; } = "";
+
+    // Cámaras
+    [JsonPropertyName("canalDvr")]
+    public int CanalDvr { get; set; } = 1;
+    [JsonPropertyName("mostrarControlesCamara")]
+    public bool MostrarControlesCamara { get; set; } = false;
 }
 
 public sealed class IslandPositionConfig

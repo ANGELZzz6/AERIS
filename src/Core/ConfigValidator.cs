@@ -43,6 +43,11 @@ public static partial class ConfigValidator
         config.Activation ??= new ActivationConfig();
         config.Appearance ??= new AppearanceConfig();
         config.Taskbar ??= new TaskbarConfig();
+        config.Dvr ??= new DvrConfig();
+        config.Dvr.Canales ??= [1, 2, 3, 4, 5, 6, 7, 8];
+        if (config.Dvr.PuertoRtsp is < 1 or > 65535) errors.Add("dvr.puertoRtsp debe estar entre 1 y 65535.");
+        if (config.Dvr.Canales.Any(c => c is < 1 or > 8)) errors.Add("dvr.canales solo admite canales del 1 al 8.");
+
         config.Appearance.Animacion ??= new AnimationConfig();
         config.Islands ??= [];
 
@@ -102,8 +107,9 @@ public static partial class ConfigValidator
                 !string.Equals(island.Tipo, "reloj", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(island.Tipo, "sistema", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(island.Tipo, "nihilnox", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(island.Tipo, "notas", StringComparison.OrdinalIgnoreCase))
-                errors.Add($"{prefix}.tipo debe ser 'archivos', 'musica', 'reloj', 'sistema', 'nihilnox' o 'notas'.");
+                !string.Equals(island.Tipo, "notas", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(island.Tipo, "camaras", StringComparison.OrdinalIgnoreCase))
+                errors.Add($"{prefix}.tipo debe ser 'archivos', 'musica', 'reloj', 'sistema', 'nihilnox', 'notas' o 'camaras'.");
             if (island.Presentacion.Modo is not ("borde" or "siempre" or "flotante"))
                 errors.Add($"{prefix}.presentacion.modo debe ser 'borde', 'siempre' o 'flotante'.");
             if (island.Presentacion.Opacidad is < 0.1 or > 1.0)

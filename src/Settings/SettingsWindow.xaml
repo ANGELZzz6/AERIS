@@ -106,6 +106,39 @@
                 </ScrollViewer>
             </TabItem>
 
+            <TabItem Header="DVR">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                    <StackPanel MaxWidth="620" HorizontalAlignment="Left">
+                        <TextBlock Text="Conexión local al DVR Dahua" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock Text="Configura el DHI-HCVR4108HS-S3 en la red local para probar la conexión y visualizar flujos de video RTSP." TextWrapping="Wrap" Opacity="0.78" Margin="0,0,0,16"/>
+                        <TextBlock Text="IP o nombre local del DVR" Margin="0,4"/>
+                        <TextBox x:Name="DvrHostBox" ToolTip="Ejemplo: 192.168.1.50"/>
+                        <TextBlock Text="Puerto RTSP" Margin="0,8,0,4"/>
+                        <TextBox x:Name="DvrPortBox" Width="120" HorizontalAlignment="Left" Text="554"/>
+                        <TextBlock Text="Usuario del DVR" Margin="0,8,0,4"/>
+                        <TextBox x:Name="DvrUserBox"/>
+                        <TextBlock Text="Contraseña" Margin="0,8,0,4"/>
+                        <PasswordBox x:Name="DvrPasswordBox" Padding="8,5" Background="#232336" Foreground="#ECEFF8" BorderBrush="#3E3E5E" BorderThickness="1"/>
+                        <CheckBox x:Name="DvrSubstreamCheck" Content="Usar subflujo para reducir consumo de red y CPU" IsChecked="True" Margin="0,12,0,4"/>
+                        <CheckBox x:Name="DvrAutoOpenCheck" Content="Abrir automáticamente la isla de cámaras al iniciar AERIS" Margin="0,4"/>
+                        <TextBlock Text="Canales habilitados (1–8)" Margin="0,12,0,4"/>
+                        <UniformGrid Columns="4" MaxWidth="420" HorizontalAlignment="Left">
+                            <CheckBox x:Name="DvrChannel1" Content="Canal 1" IsChecked="True"/><CheckBox x:Name="DvrChannel2" Content="Canal 2" IsChecked="True"/><CheckBox x:Name="DvrChannel3" Content="Canal 3" IsChecked="True"/><CheckBox x:Name="DvrChannel4" Content="Canal 4" IsChecked="True"/>
+                            <CheckBox x:Name="DvrChannel5" Content="Canal 5" IsChecked="True"/><CheckBox x:Name="DvrChannel6" Content="Canal 6" IsChecked="True"/><CheckBox x:Name="DvrChannel7" Content="Canal 7" IsChecked="True"/><CheckBox x:Name="DvrChannel8" Content="Canal 8" IsChecked="True"/>
+                        </UniformGrid>
+
+                        <WrapPanel Margin="0,18,0,10">
+                            <Button x:Name="DvrTestButton" Content="🔍 Probar conexión DVR" Click="OnTestDvrConnectionClick" Padding="12,6" Margin="0,0,10,6" Background="#254CAF50" BorderBrush="#4CAF50"/>
+                            <Button x:Name="DvrCreateIslandButton" Content="📺 Crear / Abrir isla de cámaras" Click="OnCreateOrOpenCameraIslandClick" Padding="12,6" Margin="0,0,10,6" Background="#2589B4FA" BorderBrush="#89B4FA"/>
+                        </WrapPanel>
+
+                        <Border x:Name="DvrTestStatusBorder" CornerRadius="6" Padding="12,8" Margin="0,4,0,0" Visibility="Collapsed" Background="#223322" BorderBrush="#44AA44" BorderThickness="1">
+                            <TextBlock x:Name="DvrTestStatusText" Text="" TextWrapping="Wrap" FontSize="12"/>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- 2. ISLAS + VISTA PREVIA -->
             <TabItem Header="Islas">
                 <Grid Margin="10">
@@ -171,6 +204,7 @@
                                     <ComboBoxItem Content="Monitor de sistema" Tag="sistema"/>
                                     <ComboBoxItem Content="Notas rápidas" Tag="notas"/>
                                     <ComboBoxItem Content="NihilNox Server" Tag="nihilnox"/>
+                                    <ComboBoxItem Content="Cámaras (DVR RTSP)" Tag="camaras"/>
                                 </ComboBox>
                                 <TextBlock Grid.Row="1" Grid.Column="0" Text="Nombre:"/>
                                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="IslandNameBox" Margin="0,3" TextChanged="OnIslandFieldChanged"/>
@@ -278,11 +312,17 @@
                         <!-- Crear rápido islas especiales -->
                         <TextBlock Text="Crear nueva isla especial:" FontWeight="SemiBold" Margin="0,0,0,6"/>
                         <WrapPanel Margin="0,0,0,16">
+                            <Button Content="+ Cámara 1" Click="OnAddCamera1Click" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
+                            <Button Content="+ Cámara 2" Click="OnAddCamera2Click" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
+                            <Button Content="+ Cámara 3" Click="OnAddCamera3Click" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
+                            <Button Content="+ Cámara 4" Click="OnAddCamera4Click" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
+                            <Button Content="+ Cámara 5" Click="OnAddCamera5Click" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
                             <Button Content="+ Música" Click="OnAddMusicIslandClick" Margin="0,0,8,6" Background="#243447" BorderBrush="#89DCEB"/>
                             <Button Content="+ Reloj" Click="OnAddClockIslandClick" Margin="0,0,8,6" Background="#3B3424" BorderBrush="#F9E2AF"/>
                             <Button Content="+ Monitor Sistema" Click="OnAddSystemIslandClick" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
                             <Button Content="+ Notas Rápidas" Click="OnAddNotesIslandClick" Margin="0,0,8,6" Background="#223B2A" BorderBrush="#A6E3A1"/>
                             <Button Content="+ NihilNox Server" Click="OnAddNihilNoxIslandClick" Margin="0,0,8,6" Background="#233527" BorderBrush="#A6E3A1"/>
+                            <Button Content="+ Cámaras (DVR)" Click="OnAddCamerasIslandClick" Margin="0,0,8,6" Background="#3F242D" BorderBrush="#F38BA8"/>
                         </WrapPanel>
 
                         <Separator Background="#313244" Margin="0,0,0,14"/>
@@ -419,6 +459,23 @@
                                 <TextBox x:Name="NihilNoxFfmpegBox" Margin="0,0,0,8" TextChanged="OnNihilNoxConfigFieldChanged"/>
 
                                 <Button Content="💾 Guardar Configuración NihilNox" Click="OnSaveNihilNoxConfigClick" Width="240" HorizontalAlignment="Left" Background="#243447" BorderBrush="#89DCEB" Cursor="Hand"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Opciones específicas de Cámaras DVR -->
+                        <Border x:Name="CameraOptionsGroup" Background="#161625" BorderBrush="#313244" BorderThickness="1" CornerRadius="8" Padding="14" Margin="0,10,0,10" Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock Text="Ajustes de la Isla de Cámara DVR" FontWeight="SemiBold" Foreground="#F38BA8" Margin="0,0,0,10"/>
+                                <TextBlock Text="Canal DVR asignado (1–8):" Margin="0,4"/>
+                                <TextBox x:Name="SpecialCameraChannelBox" Width="120" HorizontalAlignment="Left" TextChanged="OnSpecialFieldChanged" Margin="0,0,0,10"/>
+
+                                <TextBlock Text="Dimensiones rápidas 16:9 para el video:" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button Content="📐 HD (1280x720)" Click="OnSetCamSize720pClick" Margin="0,0,6,4" Background="#243447" BorderBrush="#89DCEB" Cursor="Hand"/>
+                                    <Button Content="📐 Mediano (800x450)" Click="OnSetCamSizeMediumClick" Margin="0,0,6,4" Background="#243447" BorderBrush="#89DCEB" Cursor="Hand"/>
+                                    <Button Content="📐 Compacto (640x360)" Click="OnSetCamSize360pClick" Margin="0,0,6,4" Background="#243447" BorderBrush="#89DCEB" Cursor="Hand"/>
+                                </WrapPanel>
+                                <TextBlock Text="Al hacer clic, la isla adopta instantáneamente esa resolución 16:9 exacta para que el video encaje sin deformación." TextWrapping="Wrap" Opacity="0.75" FontSize="11" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
 

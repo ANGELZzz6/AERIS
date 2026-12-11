@@ -61,9 +61,10 @@ public sealed class ZoneManager
                 ScreenRect activationRect = persistent
                     ? new ScreenRect(0, 0, 0, 0)
                     : ComputeActivationRect(edge, monitor.Bounds, _zoneThicknessPx);
+                ScreenRect baseRect = ComputeIslandWindowRect(island, edge, monitor);
                 ScreenRect targetRect = special && mode == "flotante"
-                    ? new ScreenRect(presentation.X, presentation.Y, presentation.X + 340, presentation.Y + 180)
-                    : ComputeIslandWindowRect(island, edge, monitor);
+                    ? new ScreenRect(presentation.X, presentation.Y, presentation.X + baseRect.Width, presentation.Y + baseRect.Height)
+                    : baseRect;
 
                 var zone = new ResolvedIslandZone(runtimeId, island, edge, monitor, activationRect, targetRect);
                 var machine = new IslandStateMachine(

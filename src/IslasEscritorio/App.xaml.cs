@@ -24,6 +24,16 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        try
+        {
+            Environment.SetEnvironmentVariable("VLC_VERBOSE", "-1");
+            LibVLCSharp.Shared.Core.Initialize();
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error al inicializar LibVLCSharp: {ex.Message}");
+        }
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
 
@@ -54,6 +64,13 @@ public partial class App : Application
         _coordinator.NotificationRequested += (title, msg) => _tray.ShowNotification(title, msg);
 
         _coordinator.Start();
+
+        _tray.ShowNotification("AERIS Activo 🎥", "Haz doble clic en el icono cerca del reloj o presiona Ctrl+Alt+A para abrir Ajustes del DVR.");
+
+        if (e.Args.Length > 0 && (e.Args.Contains("--settings", StringComparer.OrdinalIgnoreCase) || e.Args.Contains("--dvr", StringComparer.OrdinalIgnoreCase)))
+        {
+            OpenOrFocusSettings();
+        }
     }
 
     private void OpenOrFocusSettings()

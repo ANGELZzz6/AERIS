@@ -153,12 +153,13 @@ public sealed class IslandCoordinator : IDisposable
                     config.Activation.SiempreEncima,
                     OnIslandPinChanged,
                     OnFloatingPositionChanged,
-                    OnNoteChanged);
+                    OnNoteChanged,
+                    config.Dvr);
                 _windows[zone.RuntimeId] = win;
             }
             else
             {
-                win.UpdateConfiguration(zone, config.Appearance, config.Activation.SiempreEncima);
+                win.UpdateConfiguration(zone, config.Appearance, config.Activation.SiempreEncima, config.Dvr);
             }
 
             IReadOnlyList<DesktopItem> filtered = !string.Equals(zone.Config.Tipo, "archivos", StringComparison.OrdinalIgnoreCase)
@@ -166,8 +167,11 @@ public sealed class IslandCoordinator : IDisposable
                 : FilterMatcher.FilterAndSort(allItems, zone.Config.Contenido);
             win.RenderItems(filtered, _inventory.IconCache);
             if (!string.Equals(zone.Config.Tipo, "archivos", StringComparison.OrdinalIgnoreCase) &&
-                zone.Config.Presentacion.Modo is "siempre" or "flotante")
+                (zone.Config.Presentacion.Modo is "siempre" or "flotante" ||
+                 (config.Dvr.AutoAbrirIsla && string.Equals(zone.Config.Tipo, "camaras", StringComparison.OrdinalIgnoreCase))))
+            {
                 win.ShowPersistent();
+            }
         }
     }
 

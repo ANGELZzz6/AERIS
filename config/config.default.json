@@ -42,6 +42,15 @@
     "ocultarEtiquetas": false,
     "combinarBotones": "siempre"
   },
+  "dvr": {
+    "hostLocal": "",
+    "puertoRtsp": 554,
+    "usuario": "",
+    "claveProtegida": "",
+    "canales": [ 1, 2, 3, 4, 5, 6, 7, 8 ],
+    "subflujo": true,
+    "autoAbrirIsla": false
+  },
   "islas": [
     {
       "id": "izquierda",

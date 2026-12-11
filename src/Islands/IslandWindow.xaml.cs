@@ -58,6 +58,12 @@ public partial class IslandWindow : Window
     private bool _isUpdatingVolumeSlider;
     private readonly Action<string, string>? _onNoteChanged;
 
+    private DvrConfig _dvrConfig = new();
+    private LibVLCSharp.Shared.LibVLC? _libVLC;
+    private LibVLCSharp.Shared.MediaPlayer? _mediaPlayer;
+    private int _currentCameraChannel = 1;
+    private bool _currentCameraSubstream = true;
+
     public string RuntimeId => _zone.RuntimeId;
     public ScreenRect CurrentPhysicalBounds { get; private set; }
 
@@ -67,7 +73,8 @@ public partial class IslandWindow : Window
         bool topmost,
         Action<string, bool>? onPinChanged = null,
         Action<string, int, int>? onFloatingPositionChanged = null,
-        Action<string, string>? onNoteChanged = null)
+        Action<string, string>? onNoteChanged = null,
+        DvrConfig? dvrConfig = null)
     {
         InitializeComponent();
         _zone = zone;
@@ -76,9 +83,11 @@ public partial class IslandWindow : Window
         _onPinChanged = onPinChanged;
         _onFloatingPositionChanged = onFloatingPositionChanged;
         _onNoteChanged = onNoteChanged;
+        _dvrConfig = dvrConfig ?? new DvrConfig();
         CurrentPhysicalBounds = zone.TargetWindowRect;
 
         SourceInitialized += OnSourceInitialized;
+        Unloaded += (_, _) => CleanupCameraPlayer();
         _mediaRefreshTimer.Tick += async (_, _) => await RefreshMediaAsync();
         _specialTimer.Tick += (_, _) => RefreshSpecialIsland();
     }
@@ -91,11 +100,12 @@ public partial class IslandWindow : Window
         PositionWindow();
     }
 
-    public void UpdateConfiguration(ResolvedIslandZone zone, AppearanceConfig appearance, bool topmost)
+    public void UpdateConfiguration(ResolvedIslandZone zone, AppearanceConfig appearance, bool topmost, DvrConfig? dvrConfig = null)
     {
         _zone = zone;
         _appearance = appearance;
         _topmost = topmost;
+        if (dvrConfig is not null) _dvrConfig = dvrConfig;
         CurrentPhysicalBounds = zone.TargetWindowRect;
 
         if (IsLoaded)
@@ -117,6 +127,17 @@ public partial class IslandWindow : Window
         SystemHost.Visibility = string.Equals(type, "sistema", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
         NotesHost.Visibility = string.Equals(type, "notas", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
         NihilNoxHost.Visibility = string.Equals(type, "nihilnox", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+        CamerasHost.Visibility = string.Equals(type, "camaras", StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+
+        if (string.Equals(type, "camaras", StringComparison.OrdinalIgnoreCase))
+        {
+            _mediaRefreshTimer.Stop();
+            _specialTimer.Stop();
+            RefreshCamerasIsland();
+            return;
+        }
+
+        StopCameraStream();
 
         TitleText.Text = string.IsNullOrWhiteSpace(_zone.Config.Nombre) ? _zone.Config.Id : _zone.Config.Nombre;
         CountText.Text = items.Count.ToString();
@@ -817,6 +838,11 @@ public partial class IslandWindow : Window
         if (!IsVisible)
             return;
 
+        if (string.Equals(_zone.Config.Tipo, "camaras", StringComparison.OrdinalIgnoreCase))
+        {
+            StopCameraStream();
+        }
+
         StartAnimation(opening: false);
     }
 
@@ -1075,6 +1101,172 @@ public partial class IslandWindow : Window
         _mediaRefreshTimer.Stop();
         _specialTimer.Stop();
         StopAnimationLoop();
+        CleanupCameraPlayer();
         base.OnClosed(e);
+    }
+
+    private void RefreshCamerasIsland()
+    {
+        int channel = _zone.Config.Presentacion.CanalDvr > 0 ? _zone.Config.Presentacion.CanalDvr : 1;
+        _currentCameraChannel = channel;
+        TitleText.Text = string.IsNullOrWhiteSpace(_zone.Config.Nombre) ? $"Cámara {channel}" : _zone.Config.Nombre;
+
+        if (string.IsNullOrWhiteSpace(_dvrConfig.HostLocal))
+        {
+            StopCameraStream();
+            CameraOverlayGrid.Visibility = Visibility.Visible;
+            CameraOverlayText.Text = "Configura la dirección IP del DVR en Ajustes → DVR.";
+            CameraStatusText.Text = "⚙️ No configurado";
+            CameraStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#25F9E2AF")!);
+            CameraStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F9E2AF")!);
+        }
+        else
+        {
+            StartCameraStream();
+        }
+    }
+
+    private void OnCameraReconnectClick(object sender, RoutedEventArgs e)
+    {
+        StartCameraStream();
+    }
+
+    private void StartCameraStream()
+    {
+        StopCameraStream();
+
+        if (string.IsNullOrWhiteSpace(_dvrConfig.HostLocal))
+        {
+            CameraOverlayGrid.Visibility = Visibility.Visible;
+            CameraOverlayText.Text = "Configura la dirección IP del DVR en Ajustes → DVR.";
+            CameraStatusText.Text = "⚙️ No configurado";
+            return;
+        }
+
+        string rtspUrl = DvrService.BuildRtspUrl(_dvrConfig, _currentCameraChannel, _currentCameraSubstream);
+
+        try
+        {
+            Environment.SetEnvironmentVariable("VLC_VERBOSE", "-1");
+            LibVLCSharp.Shared.Core.Initialize();
+            _libVLC ??= new LibVLCSharp.Shared.LibVLC(
+                "--quiet",
+                "--no-osd",
+                "--no-stats",
+                "--no-video-title-show",
+                "--no-plugins-cache",
+                ":network-caching=300",
+                ":clock-jitter=0",
+                ":clock-synchro=0",
+                "--no-audio"
+            );
+
+            var media = new LibVLCSharp.Shared.Media(_libVLC, new Uri(rtspUrl));
+            media.AddOption(":rtsp-tcp");
+
+            _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(media);
+            media.Dispose();
+
+            int initW = Math.Max(1, (int)CameraVideoContainer.ActualWidth);
+            int initH = Math.Max(1, (int)CameraVideoContainer.ActualHeight);
+            if (initW <= 1 || initH <= 1)
+            {
+                initW = Math.Max(1, (int)Width);
+                initH = Math.Max(1, (int)Height);
+            }
+            _mediaPlayer.AspectRatio = $"{initW}:{initH}";
+
+            _mediaPlayer.Playing += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                CameraOverlayGrid.Visibility = Visibility.Collapsed;
+                CameraStatusText.Text = "🔴 En vivo";
+                CameraStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#254CAF50")!);
+                CameraStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#4CAF50")!);
+            });
+
+            _mediaPlayer.EncounteredError += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                CameraOverlayGrid.Visibility = Visibility.Visible;
+                CameraOverlayText.Text = $"Sin señal de video en el Canal {_currentCameraChannel} ({_dvrConfig.HostLocal}:{_dvrConfig.PuertoRtsp}).\nVerifica que el DVR esté encendido y alcanzable en la red local.";
+                CameraStatusText.Text = "⚠️ Sin señal";
+                CameraStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#25F38BA8")!);
+                CameraStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F38BA8")!);
+            });
+
+            _mediaPlayer.EndReached += (_, _) => Dispatcher.BeginInvoke(() =>
+            {
+                CameraOverlayGrid.Visibility = Visibility.Visible;
+                CameraOverlayText.Text = $"Flujo de video finalizado en Canal {_currentCameraChannel}.";
+                CameraStatusText.Text = "⏸ Finalizado";
+            });
+
+            CameraVideoView.MediaPlayer = _mediaPlayer;
+            CameraOverlayGrid.Visibility = Visibility.Visible;
+            CameraOverlayText.Text = $"Conectando al Canal {_currentCameraChannel} del DVR ({_dvrConfig.HostLocal}:{_dvrConfig.PuertoRtsp})...\nModo: {(_currentCameraSubstream ? "Subflujo (SD)" : "Flujo Principal (HD)")}";
+            CameraStatusText.Text = "🟡 Conectando...";
+            CameraStatusBadge.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#2589B4FA")!);
+            CameraStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#89B4FA")!);
+
+            _mediaPlayer.Play();
+        }
+        catch (Exception ex)
+        {
+            CameraOverlayGrid.Visibility = Visibility.Visible;
+            CameraOverlayText.Text = $"Error al iniciar cliente LibVLC: {ex.Message}";
+            CameraStatusText.Text = "⚠️ Error VLC";
+        }
+    }
+
+    private void StopCameraStream()
+    {
+        if (_mediaPlayer is not null)
+        {
+            try
+            {
+                if (_mediaPlayer.IsPlaying)
+                {
+                    _mediaPlayer.Stop();
+                }
+                _mediaPlayer.Dispose();
+            }
+            catch { }
+            _mediaPlayer = null;
+        }
+
+        if (CameraVideoView is not null)
+        {
+            CameraVideoView.MediaPlayer = null;
+        }
+    }
+
+    private void OnCameraContainerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_mediaPlayer is not null && CameraVideoContainer is not null)
+        {
+            int w = (int)Math.Round(CameraVideoContainer.ActualWidth);
+            int h = (int)Math.Round(CameraVideoContainer.ActualHeight);
+            if (w > 0 && h > 0)
+            {
+                try
+                {
+                    _mediaPlayer.AspectRatio = $"{w}:{h}";
+                }
+                catch { }
+            }
+        }
+    }
+
+    private void CleanupCameraPlayer()
+    {
+        StopCameraStream();
+        if (_libVLC is not null)
+        {
+            try
+            {
+                _libVLC.Dispose();
+            }
+            catch { }
+            _libVLC = null;
+        }
     }
 }

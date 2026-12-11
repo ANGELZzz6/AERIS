@@ -37,6 +37,7 @@ internal static class Program
         Run("AudioVolumeService: consulta y asignación de volumen maestro", TestAudioVolumeService);
         Run("OcrService: atajo global y procesamiento seguro de imágenes", TestOcrServiceAndShortcut);
         Run("MemoryOptimizer: optimización y exclusión segura de procesos", TestMemoryOptimizer);
+        Run("DvrService & camaras: formato RTSP, conexión y validación de isla", TestDvrServiceAndCameraIsland);
 
         Console.WriteLine();
         Console.WriteLine($"Resumen: {_passed} pasaron, {_failed} fallaron.");
@@ -394,6 +395,41 @@ internal static class Program
         var (optimized, freed) = MemoryOptimizer.OptimizeMemory();
         Assert(optimized >= 0, "El número de procesos optimizados no puede ser negativo.");
         Assert(freed >= 0, "Los bytes liberados estimados no pueden ser negativos.");
+    }
+
+    private static void TestDvrServiceAndCameraIsland()
+    {
+        var island = AppConfig.CreateDefaultCameraIsland(1, "Cámara 1");
+        Assert(island.Tipo == "camaras", "El tipo de la isla de cámaras debe ser 'camaras'.");
+        Assert(island.Id == "camara-1", "El ID por defecto de la isla de cámara debe ser 'camara-1'.");
+
+        var cfg = AppConfig.CreateDefault();
+        cfg.Islands.Add(island);
+        var validation = ConfigValidator.Validate(cfg);
+        Assert(validation.IsValid, $"ConfigValidator rechaza la isla 'camaras': {string.Join(", ", validation.Errors)}");
+
+        var dvr = new DvrConfig
+        {
+            HostLocal = "192.168.1.100",
+            PuertoRtsp = 554,
+            Usuario = "admin",
+            ClaveProtegida = DvrSecretProtection.Protect("secret123"),
+            Subflujo = true
+        };
+
+        string urlSubstream = DvrService.BuildRtspUrl(dvr, 2, true);
+        Assert(urlSubstream == "rtsp://admin:secret123@192.168.1.100:554/cam/realmonitor?channel=2&subtype=1",
+            $"URL RTSP subflujo incorrecta: {urlSubstream}");
+
+        string urlMainstream = DvrService.BuildRtspUrl(dvr, 1, false);
+        Assert(urlMainstream == "rtsp://admin:secret123@192.168.1.100:554/cam/realmonitor?channel=1&subtype=0",
+            $"URL RTSP flujo principal incorrecta: {urlMainstream}");
+
+        var testTask = DvrService.TestConnectionAsync("", 554, "admin", "1234");
+        testTask.Wait();
+        var (success, msg) = testTask.Result;
+        Assert(!success, "TestConnectionAsync con IP vacía debe retornar false.");
+        Assert(msg.Contains("IP"), "El mensaje de error debe indicar falta de IP.");
     }
 
     private static void PrintDiagnostics()

@@ -131,6 +131,15 @@ public partial class SettingsWindow : Window
             LanguageCombo.SelectedIndex = string.Equals(cfg.Global.Idioma, "en", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
             ConfigPathText.Text = $"Archivo activo: {_configService.ConfigPath}";
 
+            DvrHostBox.Text = cfg.Dvr.HostLocal;
+            DvrPortBox.Text = cfg.Dvr.PuertoRtsp.ToString();
+            DvrUserBox.Text = cfg.Dvr.Usuario;
+            DvrPasswordBox.Password = DvrSecretProtection.Unprotect(cfg.Dvr.ClaveProtegida);
+            DvrSubstreamCheck.IsChecked = cfg.Dvr.Subflujo;
+            DvrAutoOpenCheck.IsChecked = cfg.Dvr.AutoAbrirIsla;
+            var dvrChecks = new[] { DvrChannel1, DvrChannel2, DvrChannel3, DvrChannel4, DvrChannel5, DvrChannel6, DvrChannel7, DvrChannel8 };
+            foreach (var check in dvrChecks) check.IsChecked = cfg.Dvr.Canales.Contains(Array.IndexOf(dvrChecks, check) + 1);
+
             TaskbarEnabledCheck.IsChecked = cfg.Taskbar.Habilitada;
             TaskbarStyleCombo.SelectedValue = cfg.Taskbar.Estilo;
             TaskbarColorBox.Text = cfg.Taskbar.Color;
@@ -249,9 +258,14 @@ public partial class SettingsWindow : Window
             if (SystemOptionsGroup is not null) SystemOptionsGroup.Visibility = type == "sistema" ? Visibility.Visible : Visibility.Collapsed;
             if (NotesOptionsGroup is not null) NotesOptionsGroup.Visibility = type == "notas" ? Visibility.Visible : Visibility.Collapsed;
             if (NihilNoxOptionsGroup is not null) NihilNoxOptionsGroup.Visibility = type == "nihilnox" ? Visibility.Visible : Visibility.Collapsed;
+            if (CameraOptionsGroup is not null) CameraOptionsGroup.Visibility = type == "camaras" ? Visibility.Visible : Visibility.Collapsed;
 
             switch (type)
             {
+                case "camaras":
+                    if (SpecialCameraChannelBox is not null)
+                        SpecialCameraChannelBox.Text = island.Presentacion.CanalDvr.ToString();
+                    break;
                 case "musica":
                     SpecialShowCoverCheck.IsChecked = island.Presentacion.MostrarPortada;
                     SelectComboByTag(SpecialCoverStyleCombo, island.Presentacion.EstiloPortada);
@@ -338,6 +352,11 @@ public partial class SettingsWindow : Window
             case "notas":
                 island.Presentacion.TextoNota = SpecialNotesText.Text;
                 break;
+
+            case "camaras":
+                if (int.TryParse(SpecialCameraChannelBox?.Text, out int dvrCh))
+                    island.Presentacion.CanalDvr = Math.Clamp(dvrCh, 1, 8);
+                break;
         }
     }
 
@@ -384,6 +403,101 @@ public partial class SettingsWindow : Window
         _workingConfig.Islands.Add(island);
         RefreshIslandsList(_workingConfig.Islands.Count - 1);
         RefreshSpecialIslandsCombo(island.Id);
+    }
+
+    private void OnAddCamerasIslandClick(object sender, RoutedEventArgs e)
+    {
+        var island = AppConfig.CreateDefaultCameraIsland(1, "Cámara 1");
+        island.Id = $"camaras-{Guid.NewGuid().ToString("N")[..5]}";
+        _workingConfig.Islands.Add(island);
+        RefreshIslandsList(_workingConfig.Islands.Count - 1);
+        RefreshSpecialIslandsCombo(island.Id);
+    }
+
+    private void OnAddCamera1Click(object sender, RoutedEventArgs e) => AddCameraIsland(1, "Cámara 1");
+    private void OnAddCamera2Click(object sender, RoutedEventArgs e) => AddCameraIsland(2, "Cámara 2");
+    private void OnAddCamera3Click(object sender, RoutedEventArgs e) => AddCameraIsland(3, "Cámara 3");
+    private void OnAddCamera4Click(object sender, RoutedEventArgs e) => AddCameraIsland(4, "Cámara 4");
+    private void OnAddCamera5Click(object sender, RoutedEventArgs e) => AddCameraIsland(5, "Cámara 5");
+
+    private void AddCameraIsland(int channel, string name)
+    {
+        var island = AppConfig.CreateDefaultCameraIsland(channel, name);
+        island.Id = $"camara-{channel}-{Guid.NewGuid().ToString("N")[..4]}";
+        _workingConfig.Islands.Add(island);
+        RefreshIslandsList(_workingConfig.Islands.Count - 1);
+        RefreshSpecialIslandsCombo(island.Id);
+    }
+
+    private void OnSetCamSize720pClick(object sender, RoutedEventArgs e) => ApplyCameraResolution(1280, 720);
+    private void OnSetCamSizeMediumClick(object sender, RoutedEventArgs e) => ApplyCameraResolution(800, 450);
+    private void OnSetCamSize360pClick(object sender, RoutedEventArgs e) => ApplyCameraResolution(640, 360);
+
+    private void ApplyCameraResolution(int width, int height)
+    {
+        IslandConfig? island = GetSelectedIsland();
+        if (island is null || !string.Equals(island.Tipo, "camaras", StringComparison.OrdinalIgnoreCase)) return;
+
+        island.Tamano.AnchoPx = width;
+        island.Tamano.AltoPx = height;
+        IslandWidthPxBox.Text = width.ToString();
+        IslandHeightPxBox.Text = height.ToString();
+        UpdateLivePreview();
+        _configService.TrySave(_workingConfig, out _);
+    }
+
+    private async void OnTestDvrConnectionClick(object sender, RoutedEventArgs e)
+    {
+        string host = DvrHostBox.Text.Trim();
+        if (!int.TryParse(DvrPortBox.Text, out int port) || port is < 1 or > 65535)
+            port = 554;
+        string user = DvrUserBox.Text.Trim();
+        string pass = DvrPasswordBox.Password;
+
+        DvrTestButton.IsEnabled = false;
+        DvrTestStatusBorder.Visibility = Visibility.Visible;
+        DvrTestStatusBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1E1E2E")!);
+        DvrTestStatusBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#89B4FA")!);
+        DvrTestStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#89B4FA")!);
+        DvrTestStatusText.Text = $"Probando conexión con {host}:{port}...";
+
+        var (success, message) = await DvrService.TestConnectionAsync(host, port, user, pass);
+
+        DvrTestButton.IsEnabled = true;
+        if (success)
+        {
+            DvrTestStatusBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#1B3322")!);
+            DvrTestStatusBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6E3A1")!);
+            DvrTestStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#A6E3A1")!);
+        }
+        else
+        {
+            DvrTestStatusBorder.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#3B2028")!);
+            DvrTestStatusBorder.BorderBrush = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F38BA8")!);
+            DvrTestStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#F38BA8")!);
+        }
+        DvrTestStatusText.Text = message;
+    }
+
+    private void OnCreateOrOpenCameraIslandClick(object sender, RoutedEventArgs e)
+    {
+        IslandConfig? cameraIsland = _workingConfig.Islands.FirstOrDefault(i => string.Equals(i.Tipo, "camaras", StringComparison.OrdinalIgnoreCase));
+        if (cameraIsland is null)
+        {
+            cameraIsland = AppConfig.CreateDefaultCameraIsland(1, "Cámara 1");
+            _workingConfig.Islands.Add(cameraIsland);
+            RefreshIslandsList(_workingConfig.Islands.Count - 1);
+            RefreshSpecialIslandsCombo(cameraIsland.Id);
+        }
+        else
+        {
+            cameraIsland.Habilitada = true;
+        }
+
+        if (CollectNonIslandFieldsAndSave())
+        {
+            _coordinator.ToggleIslandsVisibility();
+        }
     }
 
     private void RefreshIslandsList(int selectIndex)
@@ -700,6 +814,26 @@ public partial class SettingsWindow : Window
                 island.Presentacion.Y = livePres.Y;
                 island.Presentacion.Modo = livePres.Modo;
             }
+        }
+
+        if (!int.TryParse(DvrPortBox.Text, out int dvrPort) || dvrPort is < 1 or > 65535)
+        {
+            ShowErrorBanner("El puerto RTSP debe ser un número entre 1 y 65535.");
+            return false;
+        }
+        _workingConfig.Dvr.HostLocal = DvrHostBox.Text.Trim();
+        _workingConfig.Dvr.PuertoRtsp = dvrPort;
+        _workingConfig.Dvr.Usuario = DvrUserBox.Text.Trim();
+        if (!string.IsNullOrEmpty(DvrPasswordBox.Password))
+            _workingConfig.Dvr.ClaveProtegida = DvrSecretProtection.Protect(DvrPasswordBox.Password);
+        _workingConfig.Dvr.Subflujo = DvrSubstreamCheck.IsChecked == true;
+        _workingConfig.Dvr.AutoAbrirIsla = DvrAutoOpenCheck.IsChecked == true;
+        var dvrChecks = new[] { DvrChannel1, DvrChannel2, DvrChannel3, DvrChannel4, DvrChannel5, DvrChannel6, DvrChannel7, DvrChannel8 };
+        _workingConfig.Dvr.Canales = dvrChecks.Select((check, index) => (check, index)).Where(x => x.check.IsChecked == true).Select(x => x.index + 1).ToList();
+        if (!string.IsNullOrWhiteSpace(_workingConfig.Dvr.HostLocal) && _workingConfig.Dvr.Canales.Count == 0)
+        {
+            ShowErrorBanner("Selecciona al menos un canal DVR.");
+            return false;
         }
 
         _workingConfig.Global.OcultarIconosEscritorio = HideDesktopIconsCheck.IsChecked == true;
