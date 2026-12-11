@@ -1155,14 +1155,18 @@ public partial class IslandWindow : Window
                 "--no-stats",
                 "--no-video-title-show",
                 "--no-plugins-cache",
-                ":network-caching=300",
+                "--drop-late-frames",
+                "--skip-frames",
+                "--avcodec-hw=any",
+                ":network-caching=50",
+                ":live-caching=50",
                 ":clock-jitter=0",
                 ":clock-synchro=0",
                 "--no-audio"
             );
 
             var media = new LibVLCSharp.Shared.Media(_libVLC, new Uri(rtspUrl));
-            media.AddOption(":rtsp-tcp");
+            media.AddOption(":rtsp-transport=udp");
 
             _mediaPlayer = new LibVLCSharp.Shared.MediaPlayer(media);
             media.Dispose();
